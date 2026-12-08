@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>جديد ومستعمل | سوق مصر</title>
+  <link rel="stylesheet" href="./style.css">
+
+<!-- إعدادات تطبيق جديد ومستعمل -->
+<link rel="manifest" href="./manifest.json">
+
+<link rel="icon" type="image/png" sizes="192x192"
+      href="./assets/icon-192.png">
+
+<meta name="theme-color" content="#087f5b">
+<meta name="description" content="جديد ومستعمل - سوق للبيع والشراء في جميع محافظات مصر">
+
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">ج</div>
+    <div>
+      <h1 data-i18n="brand">جديد ومستعمل</h1>
+      <small data-i18n="tagline">كل ما تبحث عنه في مكان واحد</small>
+    </div>
+  </div>
+  <button id="languageBtn" class="lang-btn">EN</button>
+</header>
+
+<section class="welcome">
+  <h2 data-i18n="welcome">بيع واشتري بسهولة في مصر 🇪🇬</h2>
+  <p data-i18n="subtitle">اكتشف آلاف المنتجات والإعلانات بالقرب منك</p>
+
+  <div class="search-box">
+    <input id="searchInput" type="search"
+      placeholder="ابحث عن سيارة، هاتف، عقار...">
+    <button id="searchBtn">⌕</button>
+  </div>
+
+  <button class="location-btn" id="locationBtn">
+    📍 <span data-i18n="location">جميع محافظات مصر</span>
+  </button>
+</section>
+
+<main>
+
+<section class="section">
+  <div class="section-title">
+    <h2 data-i18n="categories">الأقسام الرئيسية</h2>
+  </div>
+
+  <div class="categories">
+    <button class="category category-btn" data-category="cars">
+      <span>🚗</span><b data-i18n="cars">سيارات</b>
+    </button>
+    <button class="category category-btn" data-category="real-estate">
+      <span>🏠</span><b data-i18n="realestate">عقارات</b>
+    </button>
+    <button class="category category-btn" data-category="phones">
+      <span>📱</span><b data-i18n="phones">هواتف</b>
+    </button>
+    <button class="category category-btn" data-category="electronics">
+      <span>💻</span><b data-i18n="electronics">إلكترونيات</b>
+    </button>
+    <button class="category category-btn" data-category="furniture">
+      <span>🛋️</span><b data-i18n="furniture">أثاث</b>
+    </button>
+    <button class="category category-btn" data-category="appliances">
+      <span>🧺</span><b data-i18n="appliances">أجهزة منزلية</b>
+    </button>
+    <button class="category category-btn" data-category="clothes">
+      <span>👕</span><b data-i18n="clothes">ملابس</b>
+    </button>
+    <button class="category category-btn" data-category="other">
+      <span>📦</span><b data-i18n="other">أخرى</b>
+    </button>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-title">
+    <h2 data-i18n="latest">أحدث الإعلانات</h2>
+    <select id="sortSelect">
+      <option value="newest">الأحدث أولاً</option>
+      <option value="price-low">السعر: من الأقل للأعلى</option>
+      <option value="price-high">السعر: من الأعلى للأقل</option>
+    </select>
+  </div>
+
+  <div class="filters">
+    <button class="filter active" data-filter="all">الكل</button>
+    <button class="filter" data-filter="جديد">جديد</button>
+    <button class="filter" data-filter="مستعمل">مستعمل</button>
+  </div>
+
+  <div id="adsContainer" class="ads-grid">
+    <div class="empty-state">
+      <span>📦</span>
+      <p>لا توجد إعلانات بعد</p>
+      <small>كن أول من ينشر إعلانًا!</small>
+    </div>
+  </div>
+</section>
+
+<section class="sell-banner">
+  <h2 data-i18n="sellTitle">لديك شيء تريد بيعه؟</h2>
+  <p data-i18n="sellText">انشر إعلانك مجانًا وابدأ البيع اليوم</p>
+  <button id="sellBtn" class="primary-btn">
+    + <span data-i18n="sellButton">أضف إعلانك الآن</span>
+  </button>
+</section>
+
+</main>
+
+<div class="modal" id="adModal">
+  <div class="modal-content">
+    <button class="close-btn" id="closeModal">×</button>
+    <h2 data-i18n="addTitle">إضافة إعلان جديد</h2>
+
+    <form id="adForm">
+      <label>عنوان الإعلان</label>
+      <input id="adTitle" required maxlength="90"
+        placeholder="مثال: هاتف سامسونج">
+
+      <label>القسم</label>
+      <select id="adCategory" required>
+        <option value="">اختر القسم</option>
+        <option value="cars">سيارات</option>
+        <option value="real-estate">عقارات</option>
+        <option value="phones">هواتف</option>
+        <option value="electronics">إلكترونيات</option>
+        <option value="furniture">أثاث</option>
+        <option value="appliances">أجهزة منزلية</option>
+        <option value="clothes">ملابس</option>
+        <option value="other">أخرى</option>
+      </select>
+
+      <label>حالة المنتج</label>
+      <select id="adCondition" required>
+        <option value="جديد">جديد</option>
+        <option value="مستعمل">مستعمل</option>
+      </select>
+
+      <label>السعر بالجنيه المصري</label>
+      <input id="adPrice" type="number" min="0"
+        placeholder="السعر">
+
+      <label>المحافظة</label>
+      <select id="adGovernorate" required>
+        <option value="">اختر المحافظة</option>
+        <option>القاهرة</option>
+        <option>الجيزة</option>
+        <option>الإسكندرية</option>
+        <option>الدقهلية</option>
+        <option>الشرقية</option>
+        <option>القليوبية</option>
+        <option>الغربية</option>
+        <option>المنوفية</option>
+        <option>البحيرة</option>
+        <option>كفر الشيخ</option>
+        <option>دمياط</option>
+        <option>بورسعيد</option>
+        <option>الإسماعيلية</option>
+        <option>السويس</option>
+        <option>شمال سيناء</option>
+        <option>جنوب سيناء</option>
+        <option>بني سويف</option>
+        <option>الفيوم</option>
+        <option>المنيا</option>
+        <option>أسيوط</option>
+        <option>سوهاج</option>
+        <option>قنا</option>
+        <option>الأقصر</option>
+        <option>أسوان</option>
+        <option>البحر الأحمر</option>
+        <option>الوادي الجديد</option>
+        <option>مطروح</option>
+      </select>
+
+      <label>المنطقة أو المركز</label>
+      <input id="adArea" required maxlength="70"
+        placeholder="اسم المدينة أو المركز">
+
+      <label>وصف الإعلان</label>
+      <textarea id="adDescription" required maxlength="1500"
+        placeholder="اكتب تفاصيل المنتج..."></textarea>
+
+      <label>صور المنتج</label>
+      <input id="adImages" type="file"
+        accept="image/jpeg,image/png,image/webp"
+        multiple>
+
+      <div id="imagePreview" class="image-preview"></div>
+
+      <button type="submit" class="primary-btn full-btn">
+        نشر الإعلان
+      </button>
+    </form>
+  </div>
+</div>
+
+<nav class="bottom-nav">
+  <button class="nav-item active" id="homeNav">
+    <span>⌂</span><small>الرئيسية</small>
+  </button>
+  <button class="nav-item" id="favoritesNav">
+    <span>♡</span><small>المفضلة</small>
+  </button>
+  <button class="nav-item add-nav" id="addNav">
+    <span>＋</span><small>أضف إعلان</small>
+  </button>
+  <button class="nav-item" id="accountNav">
+    <span>♙</span><small>حسابي</small>
+  </button>
+</nav>
+
+<div id="toast" class="toast"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+
+</body>
+</html>
