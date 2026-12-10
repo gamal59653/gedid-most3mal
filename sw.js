@@ -1,9 +1,8 @@
-
 /* =====================================
    جديد ومستعمل - Service Worker
 ===================================== */
 
-const CACHE_NAME = "gedid-most3mal-v1";
+const CACHE_NAME = "gedid-most3mal-v2";
 
 const APP_FILES = [
   "./",
