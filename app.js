@@ -1,13 +1,15 @@
 
 /* =========================================
    جديد ومستعمل - التطبيق الرئيسي
+   Supabase Database + Authentication + Storage
 ========================================= */
 
 (() => {
   "use strict";
 
-  const STORAGE_ADS = "gedid_mosta3mal_ads";
   const STORAGE_FAVORITES = "gedid_mosta3mal_favorites";
+
+  const db = window.supabaseClient;
 
   const data = window.APP_DATA || {
     categories: [],
@@ -15,57 +17,50 @@
     sampleAds: []
   };
 
-  let ads = loadData(STORAGE_ADS, null);
-  let favorites = loadData(STORAGE_FAVORITES, []);
-
-  if (!Array.isArray(ads)) {
-    ads = [...data.sampleAds];
-    saveData(STORAGE_ADS, ads);
-  }
-
-  if (!Array.isArray(favorites)) favorites = [];
+  let ads = [];
+  let favorites = loadFavorites();
 
   let currentCategory = "all";
   let currentFilter = "all";
   let searchText = "";
   let selectedImages = [];
+  let currentUser = null;
 
-  const $ = (selector) => document.querySelector(selector);
-  const $$ = (selector) => document.querySelectorAll(selector);
+  const $ = selector => document.querySelector(selector);
+  const $$ = selector => document.querySelectorAll(selector);
 
-  function loadData(key, fallback) {
+  /* =========================================
+     أدوات مساعدة
+  ========================================= */
+
+  function loadFavorites() {
     try {
-      const value = localStorage.getItem(key);
-      return value === null ? fallback : JSON.parse(value);
-    } catch (error) {
-      console.error("تعذر قراءة البيانات:", error);
-      return fallback;
+      const saved = localStorage.getItem(STORAGE_FAVORITES);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
     }
   }
 
-  function saveData(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-      return true;
-    } catch (error) {
-      console.error("تعذر حفظ البيانات:", error);
-      showToast("مساحة التخزين ممتلئة. حاول استخدام صور أصغر.");
-      return false;
-    }
-  }
-
-  function formatPrice(price) {
-    return Number(price || 0).toLocaleString("ar-EG") + " جنيه";
+  function saveFavorites() {
+    localStorage.setItem(
+      STORAGE_FAVORITES,
+      JSON.stringify(favorites)
+    );
   }
 
   function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
       "&": "&amp;",
       "<": "&lt;",
       ">": "&gt;",
       '"': "&quot;",
       "'": "&#39;"
     })[char]);
+  }
+
+  function formatPrice(price) {
+    return Number(price || 0).toLocaleString("ar-EG") + " جنيه";
   }
 
   function getCategoryName(id) {
@@ -85,10 +80,95 @@
     toast.classList.add("show");
 
     clearTimeout(showToast.timer);
+
     showToast.timer = setTimeout(() => {
       toast.classList.remove("show");
-    }, 2500);
+    }, 3000);
   }
+
+  function getAdDate(ad) {
+    return new Date(ad.created_at || ad.date || 0).getTime() || 0;
+  }
+
+  /* =========================================
+     التحقق من الاتصال والحساب
+  ========================================= */
+
+  function checkConnection() {
+    if (!db) {
+      showToast("تعذر الاتصال بإعدادات Supabase. راجع ملف supabase-config.js");
+      return false;
+    }
+
+    return true;
+  }
+
+  async function refreshUser() {
+    if (!checkConnection()) return null;
+
+    const { data: result, error } = await db.auth.getUser();
+
+    if (error) {
+      console.error(error);
+      currentUser = null;
+    } else {
+      currentUser = result.user;
+    }
+
+    return currentUser;
+  }
+
+  /* =========================================
+     تحميل الإعلانات من قاعدة البيانات
+  ========================================= */
+
+  async function loadAds() {
+    const container = $("#adsContainer");
+
+    if (container) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <span>⏳</span>
+          <p>جاري تحميل الإعلانات...</p>
+        </div>
+      `;
+    }
+
+    if (!checkConnection()) return;
+
+    const { data: result, error } = await db
+      .from("ads")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("خطأ تحميل الإعلانات:", error);
+
+      if (container) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <span>⚠️</span>
+            <p>تعذر تحميل الإعلانات</p>
+            <small>تحقق من الاتصال بالإنترنت ثم حاول مجددًا.</small>
+          </div>
+        `;
+      }
+
+      return;
+    }
+
+    ads = (result || []).map(ad => ({
+      ...ad,
+      image: ad.image_url || "",
+      date: getAdDate(ad)
+    }));
+
+    renderAds();
+  }
+
+  /* =========================================
+     عرض الإعلانات
+  ========================================= */
 
   function renderAds() {
     const container = $("#adsContainer");
@@ -97,7 +177,9 @@
     let results = [...ads];
 
     if (currentCategory !== "all") {
-      results = results.filter(ad => ad.category === currentCategory);
+      results = results.filter(
+        ad => ad.category === currentCategory
+      );
     }
 
     if (currentFilter === "new") {
@@ -130,18 +212,16 @@
       results.sort((a, b) => Number(a.price) - Number(b.price));
     } else if (sort === "price-high") {
       results.sort((a, b) => Number(b.price) - Number(a.price));
-    } else if (sort === "oldest") {
-      results.sort((a, b) => Number(a.date || 0) - Number(b.date || 0));
     } else {
-      results.sort((a, b) => Number(b.date || 0) - Number(a.date || 0));
+      results.sort((a, b) => getAdDate(b) - getAdDate(a));
     }
 
     if (!results.length) {
       container.innerHTML = `
         <div class="empty-state">
-          <div style="font-size:45px">🔎</div>
-          <h3>لا توجد إعلانات</h3>
-          <p>جرّب تغيير البحث أو القسم.</p>
+          <span>🔎</span>
+          <p>لا توجد إعلانات</p>
+          <small>كن أول من ينشر إعلانًا أو جرّب تغيير البحث.</small>
         </div>
       `;
       return;
@@ -149,7 +229,9 @@
 
     container.innerHTML = results.map(ad => {
       const image = ad.image
-        ? `<img src="${escapeHTML(ad.image)}" alt="${escapeHTML(ad.title)}">`
+        ? `<img src="${escapeHTML(ad.image)}"
+             alt="${escapeHTML(ad.title)}"
+             style="width:100%;height:100%;object-fit:cover">`
         : `<div class="placeholder-image">📦</div>`;
 
       const isFavorite = favorites.includes(ad.id);
@@ -158,12 +240,14 @@
         <article class="ad-card">
           <div class="ad-image">
             ${image}
+
             <button
               class="favorite-btn ${isFavorite ? "active" : ""}"
               data-favorite="${escapeHTML(ad.id)}"
               aria-label="إضافة للمفضلة"
               type="button"
             >${isFavorite ? "♥" : "♡"}</button>
+
             <span class="condition-badge">
               ${escapeHTML(ad.condition)}
             </span>
@@ -171,14 +255,20 @@
 
           <div class="ad-details">
             <h3>${escapeHTML(ad.title)}</h3>
-            <div class="ad-price">${formatPrice(ad.price)}</div>
+
+            <div class="ad-price">
+              ${formatPrice(ad.price)}
+            </div>
+
             <p class="ad-location">
               📍 ${escapeHTML(ad.governorate)}
               ${ad.area ? " - " + escapeHTML(ad.area) : ""}
             </p>
+
             <p class="ad-category">
               ${escapeHTML(getCategoryName(ad.category))}
             </p>
+
             <p class="ad-description">
               ${escapeHTML(ad.description)}
             </p>
@@ -187,6 +277,134 @@
       `;
     }).join("");
   }
+
+  /* =========================================
+     تسجيل حساب جديد
+  ========================================= */
+
+  async function signUp() {
+    if (!checkConnection()) return;
+
+    const email = prompt("اكتب بريدك الإلكتروني:");
+    if (!email) return;
+
+    const password = prompt("أنشئ كلمة مرور لا تقل عن 6 أحرف:");
+    if (!password) return;
+
+    if (password.length < 6) {
+      showToast("كلمة المرور يجب أن تكون 6 أحرف على الأقل.");
+      return;
+    }
+
+    showToast("جاري إنشاء الحساب...");
+
+    const { data: result, error } = await db.auth.signUp({
+      email: email.trim(),
+      password
+    });
+
+    if (error) {
+      console.error(error);
+      showToast("تعذر إنشاء الحساب: " + error.message);
+      return;
+    }
+
+    if (result.session) {
+      currentUser = result.user;
+      showToast("تم إنشاء الحساب وتسجيل الدخول بنجاح.");
+    } else {
+      showToast("تم إنشاء الحساب. افحص بريدك لتأكيد التسجيل.");
+    }
+  }
+
+  /* =========================================
+     تسجيل الدخول
+  ========================================= */
+
+  async function signIn() {
+    if (!checkConnection()) return;
+
+    const email = prompt("اكتب بريدك الإلكتروني:");
+    if (!email) return;
+
+    const password = prompt("اكتب كلمة المرور:");
+    if (!password) return;
+
+    showToast("جاري تسجيل الدخول...");
+
+    const { data: result, error } = await db.auth.signInWithPassword({
+      email: email.trim(),
+      password
+    });
+
+    if (error) {
+      console.error(error);
+      showToast("بيانات الدخول غير صحيحة أو الحساب غير مؤكد.");
+      return;
+    }
+
+    currentUser = result.user;
+    showToast("تم تسجيل الدخول بنجاح.");
+    await loadAds();
+  }
+
+  /* =========================================
+     تسجيل الخروج
+  ========================================= */
+
+  async function signOut() {
+    if (!checkConnection()) return;
+
+    const confirmed = confirm("هل تريد تسجيل الخروج؟");
+    if (!confirmed) return;
+
+    const { error } = await db.auth.signOut();
+
+    if (error) {
+      showToast("تعذر تسجيل الخروج.");
+      return;
+    }
+
+    currentUser = null;
+    showToast("تم تسجيل الخروج.");
+  }
+
+  /* =========================================
+     واجهة الحساب
+  ========================================= */
+
+  async function accountMenu() {
+    await refreshUser();
+
+    if (currentUser) {
+      const choice = confirm(
+        "أنت مسجل الدخول بالفعل.\n" +
+        "اضغط موافق لتسجيل الخروج، أو إلغاء للعودة."
+      );
+
+      if (choice) {
+        await signOut();
+      }
+
+      return;
+    }
+
+    const choice = confirm(
+      "مرحبًا بك في جديد ومستعمل!\n\n" +
+      "موافق: تسجيل الدخول\n" +
+      "إلغاء: إنشاء حساب جديد"
+    );
+
+    if (choice) {
+      await signIn();
+    } else {
+      await signUp();
+    }
+  }
+
+  /* =========================================
+     نافذة إضافة الإعلان
+  ========================================= */
 
   function openModal() {
     const modal = $("#adModal");
@@ -197,6 +415,10 @@
     const modal = $("#adModal");
     if (modal) modal.classList.remove("show");
   }
+
+  /* =========================================
+     معاينة الصور وضغطها
+  ========================================= */
 
   function previewImages() {
     const input = $("#adImages");
@@ -225,7 +447,6 @@
       const reader = new FileReader();
 
       reader.onload = () => {
-        const imageData = reader.result;
         const image = new Image();
 
         image.onload = () => {
@@ -237,25 +458,28 @@
           canvas.height = Math.round(image.height * scale);
 
           const context = canvas.getContext("2d");
-          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+          context.drawImage(
+            image,
+            0,
+            0,
+            canvas.width,
+            canvas.height
+          );
 
           const compressed = canvas.toDataURL("image/jpeg", 0.7);
+
           selectedImages.push(compressed);
 
           const img = document.createElement("img");
           img.src = compressed;
           img.alt = "معاينة الصورة";
-          img.style.width = "85px";
-          img.style.height = "85px";
-          img.style.objectFit = "cover";
-          img.style.borderRadius = "10px";
-          img.style.margin = "5px";
 
           preview.appendChild(img);
         };
 
         image.onerror = () => showToast("تعذر قراءة إحدى الصور.");
-        image.src = imageData;
+        image.src = reader.result;
       };
 
       reader.onerror = () => showToast("تعذر تحميل الصورة.");
@@ -263,8 +487,70 @@
     });
   }
 
-  function addNewAd(event) {
+  /* =========================================
+     رفع الصورة إلى Supabase Storage
+  ========================================= */
+
+  async function uploadImage(dataURL, userId) {
+    if (!dataURL) return null;
+
+    const response = await fetch(dataURL);
+    const blob = await response.blob();
+
+    const fileName =
+      userId + "/" +
+      Date.now() + "-" +
+      Math.random().toString(36).slice(2, 9) +
+      ".jpg";
+
+    const { error } = await db.storage
+      .from("ad-images")
+      .upload(fileName, blob, {
+        contentType: "image/jpeg",
+        upsert: false
+      });
+
+    if (error) {
+      console.error("خطأ رفع الصورة:", error);
+      throw error;
+    }
+
+    const { data: urlData } = db.storage
+      .from("ad-images")
+      .getPublicUrl(fileName);
+
+    return urlData.publicUrl;
+  }
+
+  /* =========================================
+     نشر إعلان جديد
+  ========================================= */
+
+  async function addNewAd(event) {
     event.preventDefault();
+
+    if (!checkConnection()) return;
+
+    const user = await refreshUser();
+
+    if (!user) {
+      showToast("يجب تسجيل الدخول أولًا لنشر إعلان.");
+
+      const login = confirm(
+        "ليس لديك حساب مسجل الدخول.\n" +
+        "هل تريد تسجيل الدخول الآن؟\n\n" +
+        "موافق: تسجيل الدخول\n" +
+        "إلغاء: إنشاء حساب"
+      );
+
+      if (login) {
+        await signIn();
+      } else {
+        await signUp();
+      }
+
+      return;
+    }
 
     const title = $("#adTitle")?.value.trim();
     const category = $("#adCategory")?.value;
@@ -274,8 +560,8 @@
     const area = $("#adArea")?.value.trim();
     const description = $("#adDescription")?.value.trim();
 
-    if (!title || !category || !condition || !governorate) {
-      showToast("من فضلك أكمل البيانات المطلوبة.");
+    if (!title || !category || !condition || !governorate || !area || !description) {
+      showToast("من فضلك أكمل جميع البيانات المطلوبة.");
       return;
     }
 
@@ -284,47 +570,96 @@
       return;
     }
 
-    const newAd = {
-      id: "ad-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
-      title,
-      category,
-      condition,
-      price,
-      governorate,
-      area,
-      description,
-      image: selectedImages[0] || "",
-      date: Date.now()
-    };
+    const submitButton = $("#adForm button[type='submit']");
 
-    const updatedAds = [newAd, ...ads];
+    if (submitButton) {
+      submitButton.disabled = true;
+      submitButton.textContent = "جاري نشر الإعلان...";
+    }
 
-    if (!saveData(STORAGE_ADS, updatedAds)) return;
+    try {
+      let imageURL = null;
 
-    ads = updatedAds;
+      if (selectedImages.length > 0) {
+        imageURL = await uploadImage(selectedImages[0], user.id);
+      }
 
-    const form = $("#adForm");
-    if (form) form.reset();
+      const newAd = {
+        title,
+        category,
+        condition,
+        price,
+        governorate,
+        area,
+        description,
+        image_url: imageURL,
+        user_id: user.id
+      };
 
-    selectedImages = [];
+      const { data: inserted, error } = await db
+        .from("ads")
+        .insert(newAd)
+        .select()
+        .single();
 
-    const preview = $("#imagePreview");
-    if (preview) preview.innerHTML = "";
+      if (error) throw error;
 
-    closeModal();
-    currentCategory = "all";
-    currentFilter = "all";
-    searchText = "";
+      ads.unshift({
+        ...inserted,
+        image: inserted.image_url || "",
+        date: getAdDate(inserted)
+      });
 
-    if ($("#searchInput")) $("#searchInput").value = "";
+      const form = $("#adForm");
+      if (form) form.reset();
 
-    $$(".category-btn").forEach(button => {
-      button.classList.remove("active");
-    });
+      selectedImages = [];
 
-    renderAds();
-    showToast("تم نشر إعلانك على هذا الجهاز بنجاح.");
+      const preview = $("#imagePreview");
+      if (preview) preview.innerHTML = "";
+
+      closeModal();
+
+      currentCategory = "all";
+      currentFilter = "all";
+      searchText = "";
+
+      if ($("#searchInput")) {
+        $("#searchInput").value = "";
+      }
+
+      $$(".category-btn").forEach(button => {
+        button.classList.remove("active");
+      });
+
+      $$("[data-filter]").forEach(button => {
+        button.classList.remove("active");
+      });
+
+      $('[data-filter="all"]')?.classList.add("active");
+
+      renderAds();
+      showToast("تم نشر إعلانك بنجاح للجميع.");
+
+    } catch (error) {
+      console.error("خطأ نشر الإعلان:", error);
+
+      showToast(
+        "تعذر نشر الإعلان: " +
+        (error.message || "حدث خطأ غير معروف.")
+      );
+
+    } finally {
+      if (submitButton) {
+        submitButton.disabled = false;
+        submitButton.textContent = "نشر الإعلان";
+      }
+    }
   }
+
+  /* =========================================
+     المفضلة
+  ========================================= */
 
   function toggleFavorite(id) {
     if (favorites.includes(id)) {
@@ -335,9 +670,13 @@
       showToast("تمت إضافة الإعلان إلى المفضلة.");
     }
 
-    saveData(STORAGE_FAVORITES, favorites);
+    saveFavorites();
     renderAds();
   }
+
+  /* =========================================
+     الأحداث
+  ========================================= */
 
   function setupEvents() {
     $("#sellBtn")?.addEventListener("click", openModal);
@@ -346,7 +685,9 @@
     $("#closeModal")?.addEventListener("click", closeModal);
 
     $("#adModal")?.addEventListener("click", event => {
-      if (event.target.id === "adModal") closeModal();
+      if (event.target.id === "adModal") {
+        closeModal();
+      }
     });
 
     $("#adForm")?.addEventListener("submit", addNewAd);
@@ -383,9 +724,10 @@
       button.addEventListener("click", () => {
         const value = button.dataset.filter;
 
-        currentFilter = value === "جديد" ? "new"
-          : value === "مستعمل" ? "used"
-          : "all";
+        currentFilter =
+          value === "جديد" ? "new" :
+          value === "مستعمل" ? "used" :
+          "all";
 
         $$("[data-filter]").forEach(item => {
           item.classList.remove("active");
@@ -400,8 +742,13 @@
       currentFilter = "favorites";
       currentCategory = "all";
 
-      $$(".category-btn").forEach(item => item.classList.remove("active"));
-      $$("[data-filter]").forEach(item => item.classList.remove("active"));
+      $$(".category-btn").forEach(item => {
+        item.classList.remove("active");
+      });
+
+      $$("[data-filter]").forEach(item => {
+        item.classList.remove("active");
+      });
 
       renderAds();
       showToast("الإعلانات المفضلة");
@@ -412,18 +759,24 @@
       currentCategory = "all";
       searchText = "";
 
-      if ($("#searchInput")) $("#searchInput").value = "";
+      if ($("#searchInput")) {
+        $("#searchInput").value = "";
+      }
 
-      $$(".category-btn").forEach(item => item.classList.remove("active"));
-      $$("[data-filter]").forEach(item => item.classList.remove("active"));
+      $$(".category-btn").forEach(item => {
+        item.classList.remove("active");
+      });
+
+      $$("[data-filter]").forEach(item => {
+        item.classList.remove("active");
+      });
 
       $('[data-filter="all"]')?.classList.add("active");
+
       renderAds();
     });
 
-    $("#accountNav")?.addEventListener("click", () => {
-      showToast("سيتم تفعيل الحسابات عند ربط قاعدة البيانات.");
-    });
+    $("#accountNav")?.addEventListener("click", accountMenu);
 
     $("#locationBtn")?.addEventListener("click", () => {
       const select = $("#adGovernorate");
@@ -444,13 +797,27 @@
     });
 
     $("#languageBtn")?.addEventListener("click", () => {
-      showToast("سنضيف اللغة الإنجليزية في الخطوة القادمة.");
+      showToast("سنضيف اللغة الإنجليزية في تحديث قادم.");
     });
   }
 
-  function initialize() {
+  /* =========================================
+     بدء التطبيق
+  ========================================= */
+
+  async function initialize() {
     setupEvents();
-    renderAds();
+
+    if (!checkConnection()) return;
+
+    await refreshUser();
+    await loadAds();
+
+    db.auth.onAuthStateChange((_event, session) => {
+      currentUser = session?.user || null;
+    });
+
+    console.log("تم تشغيل تطبيق جديد ومستعمل.");
   }
 
   if (document.readyState === "loading") {
@@ -459,12 +826,15 @@
     initialize();
   }
 
-  // تسجيل خدمة التشغيل دون إنترنت
+  /* =========================================
+     خدمة التشغيل دون إنترنت
+  ========================================= */
+
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
       navigator.serviceWorker.register("./sw.js")
         .then(() => console.log("تم تجهيز التشغيل دون إنترنت"))
-        .catch(error => console.error("خطأ Service Worker:", error));
+        .catch(error => console.error("Service Worker:", error));
     });
   }
 
