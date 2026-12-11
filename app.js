@@ -304,10 +304,16 @@
     });
 
     if (error) {
-      console.error(error);
-      showToast("تعذر إنشاء الحساب: " + error.message);
-      return;
-    }
+  alert(
+    "خطأ إنشاء الحساب:\n" +
+    error.message +
+    "\n\nرمز الخطأ: " +
+    (error.code || "غير محدد")
+  );
+
+  console.error("Supabase SignUp Error:", error);
+  return;
+}
 
     if (result.session) {
       currentUser = result.user;
